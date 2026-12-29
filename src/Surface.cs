@@ -32,9 +32,15 @@ sealed partial class Run {
     public string CellInfo(int i){
         var r=Cells[i];
         string label="Ячейка "+(i+1)+"   /   "+(Deep?SurfaceKey.Names[DetailLevel(i)]:new[]{"Ожидание","< 150 мс","150–499 мс","≥ 500 мс","Ошибка"}[Map[i]]);
-        long first=FirstBlock(i),last=LastBlock(i);
-        label+="\r\nЗапросы "+(first+1)+"–"+(last+1)+" из "+Plan.Count;
-        if(!Plan.Sparse)label+="\r\nLBA "+Plan.At(first)/Disk.Sector+"–"+((Plan.At(last)+Plan.Length(last))/Disk.Sector-1);
+        if(Plan.AddressMap){
+            long first=(i*Plan.BlockCount+511)/512,limit=((i+1)*Plan.BlockCount+511)/512;
+            label+="\r\nГраницы ячейки LBA "+(first*Plan.Unit/Disk.Sector)+"–"+(Math.Min(Plan.Size,limit*Plan.Unit)/Disk.Sector-1);
+            label+="\r\nПроверено блоков "+(r.Reads+r.Errors)+" из "+(limit-first);
+        }else{
+            long first=FirstBlock(i),last=LastBlock(i);
+            label+="\r\nЗапросы "+(first+1)+"–"+(last+1)+" из "+Plan.Count;
+            if(!Plan.Sparse)label+="\r\nLBA "+Plan.At(first)/Disk.Sector+"–"+((Plan.At(last)+Plan.Length(last))/Disk.Sector-1);
+        }
         if(r.Reads>0)label+="\r\n"+r.Rate+" МБ/с    /    Макс. "+r.Max.ToString("0.0")+" мс";
         if(r.Errors>0)label+="\r\nОшибок первого прохода   "+r.Errors;
         return label;

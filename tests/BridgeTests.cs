@@ -34,6 +34,15 @@ static class BridgeTests {
         var selected=SmartTool.Ports(d,p=>p.EndsWith("0")?n:m);
         Check(selected.PortVerified&&selected.Protocol=="usbjmicron,1"&&selected.ToolSerial=="DRIVE123","reverse ports");
         Check(SmartTool.Ports(d,p=>m).Conflict,"duplicate");
+        string off=m.Substring(0,m.IndexOf("\"smart_status\""))+
+            "\"rotation_rate\":7200,\"smart_support\":{\"available\":true,\"enabled\":false}}";
+        var disabled=SmartTool.Ports(d,p=>p.EndsWith("0")?n:off);
+        Check(disabled.PortVerified&&disabled.SmartDisabled&&disabled.Rotating&&!disabled.Conflict&&
+            !disabled.Available&&!disabled.FullEvidence&&disabled.ToolSerial=="DRIVE123"&&
+            disabled.Status=="Выключен"&&Done(d,disabled).Category=="B","disabled SMART preserves identity only");
+        Check(SmartTool.Ports(d,p=>p.EndsWith("0")?n:off.Replace("false","true")).Conflict,"missing data is not disabled");
+        Check(SmartTool.Ports(d,p=>p.EndsWith("0")?n:off.Replace("exit_status\":0","exit_status\":2")).Conflict,"failed request is not disabled");
+        Check(SmartTool.Ports(d,p=>off).Conflict,"disabled SMART cannot bypass duplicate guard");
         Check(SmartTool.Ports(d,p=>p.EndsWith("1")?m:m.Replace("DRIVE123","OTHER123")).Conflict,"identical model and capacity");
         var hot=Parse(d,@"""ata_smart_attributes"":{""table"":[{""id"":190,""name"":""Airflow_Temperature_Cel"",""when_failed"":""past"",""raw"":{""value"":42}},{""id"":196,""name"":""Reallocated_Event_Count"",""raw"":{""value"":22442244,""string"":""4258 (6734 0)""}}]}");
         Check(hot.OnlyPastHeat&&hot.Attr[196]==4258&&Done(d,hot).Grade==Grade.Check,"historic temperature and packed attributes");
@@ -53,6 +62,18 @@ static class BridgeTests {
         dock.Pace(right,Plan.Block);Check(!hand.IsCompleted,"turn waits");
         right.Paused=true;Check(hand.Wait(1000)&&left.Batched&&right.Batched,"pause releases");
         dock.EndRead(right);dock.Pace(left,Plan.Block);
+        var usb2=new Disk{UsbModel="152D:2352",BridgeId="one",Link="USB 2.0 High-Speed",Size=64*Plan.Block,Sector=512};
+        var usb3=new Disk{UsbModel="152D:2352",BridgeId="one",Link="USB SuperSpeed",Size=64*Plan.Block,Sector=512};
+        Check(!Dock.BatchImmediately(usb2,usb3)&&!Dock.BatchImmediately(usb3,usb3),"no forcing on SuperSpeed");
+        usb3.Link=usb2.Link;usb3.BridgeId="two";
+        Check(!Dock.BatchImmediately(usb2,usb3),"separate USB bridges");
+        usb3.BridgeId="one";
+        var calibrated=new Dock();left=new Run(usb2,false);right=new Run(usb3,false);
+        calibrated.Attach(0,left);calibrated.Attach(1,right);calibrated.BeginRead(left);calibrated.BeginRead(right);
+        calibrated.Pace(left,Plan.Block);
+        Check(left.Batched&&left.BalanceApplied&&left.BalanceText.Contains("сразу"),"shared USB2 bridge batches from first burst");
+        calibrated.Balanced=false;calibrated.Pace(right,Plan.Block);
+        Check(!right.Batched,"user can still disable balancing");
         Console.WriteLine("JMicron routing, identity ambiguity, USB balance, SATA and NVMe wear, warnings and labels OK");
     }
 }

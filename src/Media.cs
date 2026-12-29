@@ -34,6 +34,7 @@ sealed partial class Smart {
         string text="Тип накопителя    "+Kind+"\r\n";
         if(PortVerified)text+="Оба порта JMicron опрошены. Ответ выбран по идентификаторам и ёмкости. Общие счётчики Windows исключены.\r\n";
         if(!Ssd)return text;
+        text+="Записано хостом    "+WritesText+"\r\n";
         text+="Израсходовано ресурса    "+WearText+"    "+(WearSource??"")+"\r\n";
         if(Nvme)text+="Резерв    "+Field(Spare," %")+"    /    порог    "+Field(SpareLimit," %")+
             "\r\nОшибки носителя    "+Field(MediaErrors,"")+"    /    маска предупреждений    "+Field(NvWarning,"")+"\r\n";
@@ -65,6 +66,17 @@ static partial class SmartTool {
             if(Matches(d,device))possible++;
             var candidate=new Smart();
             if(Merge(d,candidate,response,proto))matches.Add(candidate);
+            // IDENTIFY still identifies the port when SMART is explicitly off.
+            // Do not infer this from an empty table or a failed command.
+            else if(Matches(d,device)&&Number(device,"smartctl","exit_status")==0&&
+                Object.Equals(At(device,"smart_support","available"),true)&&
+                Object.Equals(At(device,"smart_support","enabled"),false)){
+                var identity=new Smart{ToolSerial=Str(device,"serial_number"),ToolModel=Str(device,"model_name"),
+                    SmartDisabled=true,Protocol=proto};
+                identity.Source="smartctl 7.5 / "+proto+" / "+identity.ToolModel+" / S/N "+identity.ToolSerial;
+                Media(identity,device,null);
+                matches.Add(identity);
+            }
         }
         if(possible!=1||matches.Count!=1||units.Count!=2)return new Smart{Conflict=true,Source="JMicron — не удалось однозначно сопоставить два порта. Показания исключены. Подключите диски по одному."};
         var chosen=matches[0];chosen.PortVerified=true;
@@ -83,6 +95,7 @@ static partial class SmartTool {
             s.Spare=Number(log,"available_spare");s.SpareLimit=Number(log,"available_spare_threshold");
             if(s.Spare>100)s.Spare=-1;if(s.SpareLimit>100)s.SpareLimit=-1;
             s.MediaErrors=Number(log,"media_errors");s.NvWarning=Number(log,"critical_warning");
+            s.SetWrites(Number(log,"data_units_written"),512000,"NVMe Data Units Written");
         }
         if(table!=null)foreach(var row in table){
             int id=(int)Number(row,"id");
@@ -94,6 +107,9 @@ static partial class SmartTool {
             if(Str(row,"when_failed")=="past"){s.PastThreshold=true;s.PastAttribute="ATA "+id.ToString("X2")+" · "+name;}
             if(!s.Ssd||s.Nvme)continue;
             long raw=Number(row,"raw","value"),value=Number(row,"value");
+            // Only use explicit units. The meaning of ATA F1 varies by manufacturer.
+            if(name=="Host_Writes_32MiB")s.SetWrites(raw,32*1048576,name);
+            if(name=="Host_Writes_GiB"||name=="Host_Writes_1GiB")s.SetWrites(raw,1073741824,name);
             if((name=="Percent_Lifetime_Remain"||name=="SSD_Life_Left"||name=="Percent_Lifetime_Remaining")&&value>=0&&value<=100){
                 s.Used=100-value;s.WearSource=name+" (нормированное значение)";
             }else if((name=="Percent_Lifetime_Used"||name=="Percentage_Used")&&raw>=0&&raw<=255){

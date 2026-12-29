@@ -19,8 +19,8 @@ sealed class ArchiveForm:Form {
             if(media.StartsWith("SSD"))Model=media+" · "+Model;
             Serial=(lines.ElementAtOrDefault(2)??"—").Replace("Серийный номер","").Trim();
             Test="—";
-            foreach(string mode in new[]{"Быстрый","Подробный","Полный","Глубокий"})
-                if(lines.Any(x=>x.StartsWith(mode+" тест")))Test=mode;
+            foreach(string mode in new[]{"Быстрый","Подробный","Полный","Глубокий","Автоматический"})
+                if(lines.Any(x=>x.StartsWith(mode+" тест")))Test=mode=="Автоматический"?"Авто":mode;
             string grade=lines.FirstOrDefault(x=>x.StartsWith("ИТОГ"));
             State=grade!=null?grade.Substring(4).Trim(' ','·'):(lines.FirstOrDefault(x=>x.StartsWith(Test+" тест"))??"").Split('/').Last().Trim();
             Finding=(lines.FirstOrDefault(x=>x.StartsWith("Основание    "))??"").Replace("Основание    ","");
@@ -51,7 +51,7 @@ sealed class ArchiveForm:Form {
         ClientSize=new Size(Px(1032),Px(628));reports=items;
         data=items.Distinct().ToDictionary(x=>x,x=>new Entry(x));
         panel=new SmoothPanel{Dock=DockStyle.Fill,BackColor=Theme.Bg};Controls.Add(panel);
-        mode=SelectMenu(540,221,"Все режимы","Быстрый","Подробный","Полный","Глубокий");
+        mode=SelectMenu(540,221,"Все режимы","Быстрый","Подробный","Полный","Глубокий","Авто");
         order=SelectMenu(771,236,"Сначала новые","Сначала лучшие","Сначала худшие");
         rows=new ListBox{SelectionMode=SelectionMode.MultiExtended,IntegralHeight=false,BorderStyle=BorderStyle.None,DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=Px(61),
             BackColor=Theme.Panel,ForeColor=Theme.Ink,AccessibleName="Проверки дисков"};

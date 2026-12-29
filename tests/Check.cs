@@ -106,6 +106,10 @@ class Check : IReader {
         ParallelChecks();
         DeepTests.RunAll();
         ObjectiveTests.RunAll();
+        AutoTests.RunAll();
+        if(args.Contains("benchmark"))AutoTests.Benchmark();
+        LatencyTests.RunAll();
+        TrendTests.RunAll();
         EvidenceTests.RunAll();
         BridgeTests.RunAll();
         UpdateTests.RunAll(args.Contains("render"));
@@ -156,7 +160,7 @@ class Check : IReader {
                 RenderExtra(f);
                 LabelTests.Render(f);
                 QueueTests.Render(f);
-                foreach(string label in new[]{"idle","running","done","empty","deepstats"}){
+                foreach(string label in new[]{"idle","running","done","empty","deepstats","auto"}){
                     f.Preview(label); Application.DoEvents();
                     using(Bitmap im=new Bitmap(f.ClientSize.Width,f.ClientSize.Height)){
                         f.Surface.DrawToBitmap(im,new Rectangle(Point.Empty,im.Size)); im.Save(label+".png");

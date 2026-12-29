@@ -15,7 +15,7 @@ sealed partial class Run {
     public string Percent {get{return Score.HasValue?Fmt.Cover(CleanBytes,Plan.Bytes)+" %":"—";}}
     public string Scope {get{return Plan.Partial?"Диапазон LBA":Plan.Sparse?"Выборка":"Весь диск";}}
     public string Evidence {get{
-        string smart=DuplicateSmart!=null?"возможен дубль":SourceConflict?"расхождение":Health.FullEvidence&&After!=null&&After.FullEvidence?(Health.Ssd?"показатели SSD и прогноз":"05, C5, C6 и прогноз"):
+        string smart=DuplicateSmart!=null?"возможен дубль":SourceConflict?"расхождение":Latest.SmartDisabled?"выключен":Health.FullEvidence&&After!=null&&After.FullEvidence?(Health.Ssd?"показатели SSD и прогноз":"05, C5, C6 и прогноз"):
             Health.Available||Latest.Available?"частичные данные":"нет данных";
         return Scope+"    /    прочитано "+Coverage+" % диска    /    SMART · "+smart;
     }}
@@ -50,10 +50,15 @@ sealed partial class Run {
         if(LinkErrors)return "Рост C7 · соединение";
         if(CounterAlert)return "Рост счётчиков SMART";
         if(Risk)return all.Any(s=>s.Typical(5)&&s.Attr.ContainsKey(5)&&s.Attr[5]>0)?"ATA 05 выше нуля":"Ошибки Windows";
+        if(TrendWarning)return "Рост ошибок с прошлого теста";
+        if(ThermalSlowdown)return "Снижение скорости при нагреве";
         if(Confirmed>0)return "Повторные задержки";
+        if(LocalConcern)return "Скопление задержек";
         if(Grade==Grade.Check)return "Задержки чтения";
         if(!Complete||Fatal!=null)return Finish;
+        if(SharedOnlyDelay)return "Задержки только при нагрузке";
         if(Plan.Sparse||Plan.Partial)return "Прочитано "+Coverage+" %";
+        if(!Latest.Rotating&&!Latest.Ssd)return "Тип не подтверждён";
         return Grade==Grade.Good?"Весь диск и прогноз SMART":"SMART ограничен";
     }}
     public string SortGroup {get{
@@ -98,9 +103,15 @@ static class Archive {
     public static string[] Sorted(string[] reports,int order){
         if(order==0)return reports;
         int direction=order==1?-1:1;
-        return reports.Select(s=>new{body=s,rank=Rank(s),ratio=Rating(s),quality=Quality(s)})
+        return reports.Select(s=>new{body=s,rank=Rank(s),ratio=Rating(s),quality=Quality(s),coverage=Coverage(s)})
             .OrderBy(x=>x.rank<0).ThenBy(x=>x.rank*direction)
             .ThenBy(x=>x.ratio<0).ThenBy(x=>x.ratio*direction)
+            .ThenBy(x=>x.rank==2&&x.coverage<0).ThenBy(x=>x.rank==2?x.coverage*direction:0)
             .ThenBy(x=>x.quality<0).ThenBy(x=>x.quality*direction).Select(x=>x.body).ToArray();
+    }
+    static decimal Coverage(string report){
+        var m=Regex.Match(report,@"(?m)^Прочитано +[^\r\n]+? % диска +/ +(\d+) из (\d+) байт");
+        long done,size;
+        return m.Success&&Int64.TryParse(m.Groups[1].Value,out done)&&Int64.TryParse(m.Groups[2].Value,out size)&&size>0&&done<=size?(decimal)done/size:-1;
     }
 }

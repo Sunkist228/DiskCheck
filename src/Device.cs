@@ -52,9 +52,9 @@ sealed class Disk {
 }
 
 sealed partial class Smart {
-    public bool Prediction,Warning,Conflict,PartialTool,PastThreshold;
+    public bool Prediction,Warning,Conflict,PartialTool,PastThreshold,SmartDisabled;
     public string WindowsHours,ToolSerial,Source;
-    public bool FullEvidence{get{return Prediction&&!Conflict&&!PartialTool&&(Ssd?SolidEvidence:Attr.ContainsKey(5)&&Attr.ContainsKey(197)&&Attr.ContainsKey(198));}}
+    public bool FullEvidence{get{return Prediction&&!Conflict&&!PartialTool&&(Ssd?SolidEvidence:Rotating&&Attr.ContainsKey(5)&&Attr.ContainsKey(197)&&Attr.ContainsKey(198));}}
     public string Hours,Temp,Wear,ReadErrors,WriteErrors;
     public readonly Dictionary<string,string> Extra=new Dictionary<string,string>();
     public readonly Dictionary<int,string> Normal=new Dictionary<int,string>();
@@ -114,7 +114,7 @@ sealed partial class Smart {
         if(n==194){v&=255;if(v==0||v>125)return "—";}
         return v.ToString("N0")+suffix;
     }
-    public string Status {get{return OnlyPastHeat?"Нагрев в прошлом":Risk?"Есть риск":!Available?"Недоступен":FullEvidence?"Нет тревоги":"Частично";}}
+    public string Status {get{return OnlyPastHeat?"Нагрев в прошлом":Risk?"Есть риск":SmartDisabled?"Выключен":!Available?"Недоступен":FullEvidence?"Нет тревоги":"Частично";}}
     public string Details(){
         string txt="SMART   /   "+Status+Environment.NewLine+Environment.NewLine;
         txt+=(Source??"Источник Windows")+"\r\n";
@@ -123,6 +123,7 @@ sealed partial class Smart {
         if(PartialTool)txt+="Неполный ответ smartctl или ошибка контрольной суммы.\r\n";
         if(PastThreshold)txt+="Ранее достигнут порог SMART    "+(PastAttribute??"атрибут не указан")+"\r\n";
         if(WindowsHours!=null&&WindowsHours!=Hours)txt+="Наработка Windows    "+WindowsHours+" ч\r\n";
+        if(SmartDisabled)return txt+"По данным smartctl накопитель поддерживает SMART, но он выключен. Температура и состояние по SMART неизвестны. DiskCheck не меняет настройки диска.";
         if(!Available)return txt+"Не удалось получить SMART через этот USB-контроллер.\r\nСостояние по SMART неизвестно. Тест чтения доступен.";
         if(Prediction)txt+="Прогноз отказа     "+(Warning?"Есть предупреждение":"Предупреждений нет")+"\r\n";
         if(Counters)txt+="\r\nПоказатели накопителя\r\nТемпература     "+Val(194," °C")+"\r\nНаработка     "+Val(9," ч")+

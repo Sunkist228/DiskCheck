@@ -42,7 +42,12 @@ sealed partial class Run {
     public static bool Confirm(Form parent,TestMode mode,params Disk[] drives){
         string message=String.Join("\r\n",Array.ConvertAll(drives,d=>d.ToString()+"    S/N "+d.Serial));
         if(mode==TestMode.Quick&&drives.Length==1)return true;
-        message+="\r\n\r\n"+(mode==TestMode.Full?"Чтение всего диска может занять несколько часов.":mode==TestMode.Extended?"Выборка от 15 % с перепроверкой задержек. Диски до 4 ГиБ читаются целиком.":"Будет прочитано до 1 ГиБ с каждого диска.");
+        message+="\r\n\r\n";
+        if(mode==TestMode.Auto){
+            message+="Сначала проверим SMART и участки по всему диску. При задержках прочитаем соседние блоки. "+
+                "Если SMART неполный или обнаружены выраженные задержки, тест может продолжиться до полного чтения и занять несколько часов. "+
+                "Если накопитель сообщил, что SMART выключен, выборка не расширяется. Диски до 4 ГиБ читаются целиком. Первая ошибка чтения остановит автотест.";
+        }else message+=mode==TestMode.Full?"Чтение всего диска может занять несколько часов.":mode==TestMode.Extended?"Выборка от 15 % с перепроверкой задержек. Диски до 4 ГиБ читаются целиком.":"Будет прочитано до 1 ГиБ с каждого диска.";
         if(drives.Length==2)message+="\r\nДва диска будут проверяться одновременно и могут делить скорость USB.";
         message+="\r\n\r\nСохраните важные данные заранее. При щелчках и отключениях остановите проверку.\r\n\r\nНачать чтение?";
         return MessageBox.Show(parent,message,"DiskCheck   ·   Только чтение",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes;
@@ -69,13 +74,17 @@ sealed partial class Run {
                     if(Cancelled)return;
                     Health=QuerySource(device);
                     if(Dock!=null)Dock.Compare(this,Health,true);
-                    if(Health.Risk&&!Cancelled&&!confirm()){Stop();return;}
+                    if(Health.Risk&&(Kind!=TestMode.Auto||Health.OnlyPastHeat)&&!Cancelled&&!confirm()){Stop();return;}
                     Execute(device);
                     if(Complete&&!Cancelled&&Errors+RecheckErrors==0){
                         Finalizing=true;
-                        try{After=QuerySource(device);}catch(Exception){After=new Smart();}
-                        if(ControlReads)Observe(After,false);
-                        if(Dock!=null)Dock.Compare(this,After,false);
+                        if(Kind==TestMode.Auto&&pollAt==Processed&&RetryCount==0&&polled!=null)
+                            After=polled;
+                        else{
+                            try{After=QuerySource(device);}catch(Exception){After=new Smart();}
+                            if(ControlReads)Observe(After,false);
+                            if(Dock!=null)Dock.Compare(this,After,false);
+                        }
                     }
                 }
             }catch(Exception e){Fatal=e.Message;}

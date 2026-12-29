@@ -28,6 +28,12 @@ sealed partial class Dock {
     long lead;
     int turn,batch;
     internal int Burst=8*Plan.Block;
+    // On the shared dual-port High-Speed bridge, even the first unrestricted
+    // window introduces hundreds of milliseconds of queueing on one port.
+    internal static bool BatchImmediately(Disk a,Disk b){
+        return !String.IsNullOrEmpty(a.BridgeId)&&a.BridgeId==b.BridgeId&&a.UsbModel=="152D:2352"&&
+            b.UsbModel==a.UsbModel&&a.Link=="USB 2.0 High-Speed"&&b.Link==a.Link;
+    }
     long lastIssue;
     public void BeginRead(Run run){
         lock(slots){
@@ -48,7 +54,9 @@ sealed partial class Dock {
                 auto.Reset();lead=0;turn=i;batch=0;return;
             }
             long start=Stopwatch.GetTimestamp();
-            if(Automatic){
+            bool immediate=Automatic&&BatchImmediately(run.Disk,other.Disk);
+            if(immediate)run.ImmediateBalance=true;
+            if(Automatic&&!immediate){
                 bool before=auto.Active;
                 if(!auto.Observe(i,bytes,start)){
                     if(before)Monitor.PulseAll(slots);
@@ -62,7 +70,7 @@ sealed partial class Dock {
                 run.Batched=true;
                 // Exchange ownership only after the previous ReadFile has completed.
                 if(turn==i&&batch>=Burst){turn=j;batch=0;Monitor.PulseAll(slots);}
-                while(turn!=i&&(!Automatic||auto.Active)){
+                while(turn!=i&&Balanced&&(!Automatic||immediate||auto.Active)){
                     if(run.Cancelled||run.Paused||slots[j]!=other||!reading[j]||other.Paused||other.Cancelled||other.Rechecking||other.Complete)break;
                     if(Stopwatch.GetTimestamp()-lastIssue>Stopwatch.Frequency*6/10){turn=i;batch=0;break;}
                     waited=true;Monitor.Wait(slots,20);
@@ -85,8 +93,13 @@ sealed partial class Dock {
 }
 sealed partial class Run {
     public double BalanceSeconds;
-    public bool BalanceEnabled,Batched,Automatic,BalanceApplied;
-    public string BalanceText{get{return !BalanceEnabled?"выключен":Automatic?BalanceApplied?"авто, выравнивание применялось":"авто, без ограничений":"включён";}}
+    public bool BalanceEnabled,Batched,Automatic,BalanceApplied,ImmediateBalance;
+    public string BalanceText{get{
+        if(!BalanceEnabled)return "выключен";
+        if(ImmediateBalance)return "авто, сразу по очереди на общем USB 2.0";
+        if(!Automatic)return "включён";
+        return BalanceApplied?"авто, выравнивание применялось":"авто, без ограничений";
+    }}
     public string IdentitySerial {get{
         return DuplicateSmart==null&&!SourceConflict&&!String.IsNullOrEmpty(Health.ToolSerial)?Health.ToolSerial:Disk.Serial;
     }}

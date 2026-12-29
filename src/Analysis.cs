@@ -30,7 +30,7 @@ sealed partial class Run {
         var r=Regions[area];
         if(error!=0){r.Errors++;return;}
         double ms=sec*1000;
-        Timings(pos,length,ms,index,jump);
+        Timings(pos,length,ms,index,jump,shared);
         r.Bytes+=length;r.Reads++;r.Seconds+=sec;r.Max=Math.Max(r.Max,ms);
         Hist[ms<10?0:ms<25?1:ms<50?2:ms<150?3:ms<500?4:5]++;
         TotalMs+=ms;
@@ -66,17 +66,23 @@ sealed partial class Run {
     public bool Risk{get{return EvidenceSamples.Any(s=>s.Risk);}}
     public Smart Latest{get{return After!=null&&After.Available?After:Reading??Health;}}
     bool priorConflict;
-    public bool SourceConflict{get{return priorConflict||EvidenceSamples.Any(s=>s.Conflict)||After!=null&&Health.ToolSerial!=null&&After.ToolSerial!=null&&Health.ToolSerial!=After.ToolSerial;}}
-    public string SmartResult{get{return DuplicateSmart!=null?"Возможен дубль":SourceConflict?"Расхождение":Risk||LinkErrors||CounterAlert?"Есть сигналы":Latest.Status;}}
+    bool IdentityChanged(Smart sample){
+        return sample!=null&&(Health.ToolSerial!=null&&sample.ToolSerial!=null&&Health.ToolSerial!=sample.ToolSerial||
+            Health.ToolModel!=null&&sample.ToolModel!=null&&Health.ToolModel!=sample.ToolModel);
+    }
+    public bool SourceConflict{get{return priorConflict||EvidenceSamples.Any(s=>s.Conflict)||IdentityChanged(After);}}
+    public string SmartResult{get{return DuplicateSmart!=null?"Возможен дубль":SourceConflict?"Расхождение":Risk||LinkErrors||CounterAlert||TrendWarning?"Есть сигналы":Latest.Status;}}
     public Grade Grade{
         get{
             if(Errors+RecheckErrors>0)return Grade.Danger;
             if(EvidenceSamples.Any(Critical))return DuplicateSmart!=null||SourceConflict||EvidenceSamples.Any(s=>s.PartialTool)?Grade.Check:Grade.Danger;
-            if(Risk||LinkErrors||CounterAlert||Confirmed>0||ControlReads&&PeakTemp>=Config.TempLimit)return Grade.Check;
+            if(Kind==TestMode.Auto&&(DuplicateSmart!=null||SourceConflict))return Grade.Check;
+            if(Risk||LinkErrors||CounterAlert||Confirmed>0||LocalConcern||TrendWarning||ThermalSlowdown||
+               ControlReads&&PeakTemp>=Config.TempLimit)return Grade.Check;
             if(!Complete||Fatal!=null||Processed!=Plan.Count||Done!=Plan.Bytes)return Grade.Incomplete;
-            if(VerySlow>Jumps.Severe||Slow+VerySlow-Jumps.Slow>Math.Max(3,Linear.Requests/100))return Grade.Check;
+            if(!SharedOnlyDelay&&(VerySlow>Jumps.Severe||Slow+VerySlow-Jumps.Slow>Math.Max(3,Linear.Requests/100)))return Grade.Check;
             if(Plan.Sparse||Plan.Partial)return Grade.Sample;
-            return DuplicateSmart==null&&!SourceConflict&&Health.FullEvidence&&After!=null&&After.FullEvidence&&Health.Ssd==After.Ssd&&Health.Nvme==After.Nvme?Grade.Good:Grade.Limited;
+            return ReliableSmart?Grade.Good:Grade.Limited;
         }
     }
     public string State{
@@ -100,7 +106,17 @@ sealed partial class Run {
             if(DuplicateSmart!=null)a.Add("Данные SMART требуют сверки — "+DuplicateSmart+".");
             if(SourceConflict)a.Add("Источники SMART расходятся. Сверьте накопитель отдельно.");
             if(Confirmed>0)a.Add("Повторные задержки — "+Confirmed+".");
+            if(SharedOnlyDelay)a.Add("Задержки при совместном чтении в изоляции не повторились.");
+            if(LocalConcern)a.Add("Обнаружены локальные отклонения времени чтения.");
+            if(TrendWarning)a.Add(TrendSummary+".");
+            if(ThermalSlowdown)a.Add(ThermalInfo+".");
             if(CounterAlert)a.Add("Рост счётчиков BB, BC или C4. Проверьте таблицу SMART.");
+            string attribute;
+            long prior;
+            if(Health.Rotating&&Health.Names.TryGetValue(187,out attribute)&&attribute=="Reported_Uncorrect"&&
+               Health.Attr.TryGetValue(187,out prior)&&prior>0){
+                a.Add("До проверки ATA BB (Reported_Uncorrect) RAW "+prior+". Сверьте историю ошибок.");
+            }
             if(ControlReads&&PeakTemp>=Config.TempLimit)a.Add("Достигнут заданный предел температуры.");
             var readings=EvidenceSamples;
             if(readings.Any(s=>s.Warning))a.Add("SMART сообщает о риске отказа.");
@@ -125,7 +141,9 @@ sealed partial class Run {
             if(VerySlow+Slow>0)a.Add("От 150 мс при переходах — "+Jumps.Slow+", подряд — "+Linear.Slow+".");
             if(Grade==Grade.Sample)a.Insert(0,"Вне проверки осталось "+Fmt.Size(Disk.Size-Done)+".");
             if(Grade==Grade.Good||Grade==Grade.Limited)a.Insert(0,"Весь диск прочитан без ошибок.");
-            if(!readings.Any(s=>s.Available))a.Add("SMART недоступен.");
+            if(readings.Any(s=>s.SmartDisabled))a.Add("SMART выключен на накопителе. Прогноз и температура недоступны.");
+            else if(!readings.Any(s=>s.Available))a.Add("SMART недоступен.");
+            else if(!Latest.Ssd&&!Latest.Rotating)a.Add("Тип накопителя не подтверждён.");
             else if(!Latest.Prediction)a.Add("Прогноз отказа недоступен.");
             if(After!=null&&!After.Available&&Health.Available)a.Add("Повторный запрос SMART не дал данных.");
             return String.Join(" ",a);

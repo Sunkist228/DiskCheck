@@ -1,4 +1,5 @@
 #requires -Version 7.2
+param([switch]$PortableOnly)
 $ErrorActionPreference='Stop'
 Set-Location "$PSScriptRoot\.."
 $root=(Get-Location).Path
@@ -46,6 +47,7 @@ try {
 }
 Copy-Item "$dist\update.json","$dist\update.sig" $payload
 [IO.Compression.ZipFile]::CreateFromDirectory($portable,"$dist\DiskCheck-Portable.zip")
+if ($PortableOnly) { return }
 $compiler=Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Inno Setup 6\ISCC.exe'
 & $compiler /Qp "/DMyVersion=$version" "/DNumericVersion=$numeric" release/DiskCheck.iss
 if ($LASTEXITCODE -ne 0){throw 'Installer compilation failed'}

@@ -63,6 +63,8 @@ static partial class SmartTool {
         }
         s.Source="smartctl 7.5 / "+protocol+" / "+model+" / S/N "+(serial??"—");
         if(s.ToolSerial!=null&&!String.IsNullOrWhiteSpace(serial)&&Id(s.ToolSerial)!=Id(serial))s.Conflict=true;
+        if(s.ToolModel!=null&&!String.IsNullOrWhiteSpace(model)&&Id(s.ToolModel)!=Id(model))s.Conflict=true;
+        if(!String.IsNullOrWhiteSpace(model))s.ToolModel=model;
         s.ToolSerial=String.IsNullOrWhiteSpace(serial)?null:serial;
         if(pass is bool){
             if(s.Prediction&&s.Warning==(bool)pass)s.Conflict=true;

@@ -8,8 +8,8 @@ using System.Threading;
 using System.Runtime.InteropServices;
 using Timer=System.Windows.Forms.Timer;
 [assembly:System.Reflection.AssemblyTitle("DiskCheck")]
-[assembly:System.Reflection.AssemblyVersion("1.9.1.0")]
-[assembly:System.Reflection.AssemblyFileVersion("1.9.1.0")]
+[assembly:System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly:System.Reflection.AssemblyFileVersion("2.0.0.0")]
 
 partial class App : Form {
     [STAThread] static int Main(string[] args){
@@ -29,7 +29,7 @@ partial class App : Form {
     }
     readonly Timer ticker=new Timer{Interval=220},detect=new Timer{Interval=1600};
     readonly float scale;
-    readonly ActionButton choose,refresh,history,smart,quick,extended,full,deep,stats,start,pause,stop,report,pair,queue;
+    readonly ActionButton choose,refresh,history,smart,automatic,quick,extended,full,deep,stats,start,pause,stop,report,pair,queue;
     readonly ToolTip hint=new ToolTip();
     public readonly Panel Surface;
     Disk[] disks=new Disk[0];
@@ -48,7 +48,7 @@ partial class App : Form {
     public App(bool preview=false){
         AutoScaleMode=AutoScaleMode.None;FormBorderStyle=FormBorderStyle.FixedSingle;
         StartPosition=FormStartPosition.CenterScreen;MaximizeBox=false;
-        Text="DiskCheck 1.9.1   ·   Диагностика USB-дисков   ·   Только чтение";BackColor=Theme.Bg;
+        Text="DiskCheck "+Package.Current+"   ·   Диагностика USB-дисков   ·   Только чтение";BackColor=Theme.Bg;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         using(Graphics g=CreateGraphics()){
             Rectangle r=Screen.PrimaryScreen.WorkingArea;
@@ -71,10 +71,11 @@ partial class App : Form {
         choose.AlignLeft=true;
         var sorting=Add("Сортировка по риску",22,637,254,45,()=>ShowHistory(true),"Сначала лучшие результаты");sorting.Glyph="chart";sorting.Kind=4;sorting.BackColor=Theme.Panel;
         smart=Add("Показатели SMART",24,564,247,44,()=>Query(),"Запросить SMART через Windows и smartctl");smart.Glyph="pulse";smart.Kind=1;
-        quick=Add("Быстрый",327,98,101,42,()=>Mode(TestMode.Quick),"До 1 ГиБ из разных частей диска");
-        extended=Add("Подробный",428,98,121,42,()=>Mode(TestMode.Extended),"Выборка от 15 % и повторное чтение медленных блоков");
-        full=Add("Полный",549,98,98,42,()=>Mode(TestMode.Full),"Весь диск блоками по 1 МиБ");
-        deep=Add("Глубокий",647,98,118,42,()=>Mode(TestMode.Deep),"Весь диск или диапазон LBA, настройка блока, температуры и повторов");
+        automatic=Add("Авто",327,98,62,42,()=>Mode(TestMode.Auto),"Выборка со сменой адресов, соседние блоки и при необходимости весь диск");
+        quick=Add("Быстрый",389,98,87,42,()=>Mode(TestMode.Quick),"До 1 ГиБ из разных частей диска");
+        extended=Add("Подробный",476,98,107,42,()=>Mode(TestMode.Extended),"Выборка от 15 % и повторное чтение медленных блоков");
+        full=Add("Полный",583,98,84,42,()=>Mode(TestMode.Full),"Весь диск блоками по 1 МиБ");
+        deep=Add("Глубокий",667,98,98,42,()=>Mode(TestMode.Deep),"Весь диск или диапазон LBA, настройка блока, температуры и повторов");
         stats=Add("Задержки",494,15,145,42,()=>{statistics=!statistics;Sync();},"Переключить карту и статистику времени чтения");
         queue=Add("",646,15,176,42,()=>{LabelQueue.Open(this);Sync();},"Очередь печати и автоматический сбор ярлыков");queue.Kind=1;queue.Glyph="print";queue.BackColor=Theme.Panel;
         stats.Kind=1;stats.Glyph="chart";stats.BackColor=Theme.Panel;
@@ -104,7 +105,7 @@ partial class App : Form {
         report=Add("Открыть отчёт",867,639,186,45,()=>History.Summary(this,run),"Посмотреть результат");report.Glyph="report";
         report.Kind=2;
         foreach(var b in new[]{choose,refresh,smart,pair,history})b.BackColor=Theme.Panel;
-        foreach(var b in new[]{quick,extended,full,deep})b.BackColor=Theme.Tile;
+        foreach(var b in new[]{automatic,quick,extended,full,deep})b.BackColor=Theme.Tile;
         ticker.Tick+=delegate{Surface.Invalidate();};
         detect.Tick+=delegate{
             detect.Stop();
@@ -144,10 +145,11 @@ partial class App : Form {
         choose.Enabled=ready&&current!=null;
         choose.Arrow=disks.Length>1;
         quick.Kind=mode==TestMode.Quick?6:5;full.Kind=mode==TestMode.Full?6:5;extended.Kind=mode==TestMode.Extended?6:5;
+        automatic.Kind=mode==TestMode.Auto?6:5;
         deep.Kind=mode==TestMode.Deep?6:5;
         if(run==null)statistics=false;
         stats.Visible=run!=null;stats.Text=statistics?"Карта чтения":"Задержки";stats.Glyph=statistics?"grid":"chart";
-        pair.Enabled=deep.Enabled=quick.Enabled=extended.Enabled=full.Enabled=refresh.Enabled=ready;
+        pair.Enabled=automatic.Enabled=deep.Enabled=quick.Enabled=extended.Enabled=full.Enabled=refresh.Enabled=ready;
         smart.Enabled=start.Enabled=ready&&current!=null;
         start.Visible=!active;pause.Visible=stop.Visible=active;
         start.Text=changed?"Обновить список":mode==TestMode.Deep?"Настроить тест":"Начать проверку";
@@ -240,6 +242,17 @@ partial class App : Form {
         }
         if(state=="done"){active=false;run.Finished=true;run.Complete=true;run.Processed=run.Plan.Count;run.Done=run.Disk.Size-1048576;for(int j=298;j<512;j++)run.Map[j]=1;run.Errors=1;run.Map[175]=4;}
         if(state=="empty"){run=null;current=null;mode=TestMode.Quick;}
+        if(state=="auto"){mode=TestMode.Auto;active=true;statistics=false;run=new Run(current,mode);
+            run.Health=EvidenceTests.SmartOk();run.Health.Temp="34";
+            run.MockSeconds=23.8;
+            for(long i=0;i<run.Plan.Count*3/5;i++){
+                long pos=run.Plan.At(i);
+                int cell=run.MapCell(i,512);
+                run.Map[cell]=1;run.Speed[cell/4]=135-cell/16+Math.Sin(cell)*3;
+                run.Processed++;run.Done+=run.Plan.Length(i);
+                run.Measure(pos,run.Plan.Length(i),.008,0,i);
+            }
+        }
         Sync();
     }
 #endif

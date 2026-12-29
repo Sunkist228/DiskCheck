@@ -7,9 +7,9 @@ using System.Threading;
 using System.Globalization;
 
 interface IReader { void Read(long position,int length); }
-enum TestMode { Quick, Extended, Full, Deep }
+enum TestMode { Quick, Extended, Full, Deep, Auto }
 
-sealed class Plan {
+sealed partial class Plan {
     public const int Block=1048576;
     public readonly long Count,Bytes,Size;
     public readonly bool Sparse;
@@ -20,7 +20,7 @@ sealed class Plan {
     readonly long Group;
     readonly long blocks;
     public Plan(long size,int sector,bool quick):this(size,sector,quick?TestMode.Quick:TestMode.Full){}
-    public Plan(long size,int sector,TestMode mode,DeepOptions options=null){
+    public Plan(long size,int sector,TestMode mode,DeepOptions options=null,int seed=0){
         if(size<=0 || sector<512 || Block%sector!=0 || size%sector!=0) throw new ArgumentException("Некорректный размер диска или сектора.");
         Size=size;Unit=Block;Limit=size;
         if(mode==TestMode.Deep){
@@ -32,6 +32,17 @@ sealed class Plan {
             Offset=cfg.Begin*sector;Limit=(last+1)*sector;
         }
         blocks=1+(Limit-Offset-1)/Unit;
+        if(mode==TestMode.Auto&&blocks>4096){
+            // Spread 0.5% over the disk, with 1–16 GiB bounds on the initial sample.
+            int budget=(int)Math.Min(16384,Math.Max(1024,(blocks+199)/200));
+            Group=Math.Max(4,(budget+1023)/1024);
+            Zones=(int)((budget+Group-1)/Group);
+            ranges=SampleRanges(blocks,Zones,Group,seed);
+            Count=Zones*Group;
+            Bytes=size-(blocks-Count)*Unit;
+            Sparse=true;
+            return;
+        }
         // Upper rounding includes the short final block. Small devices up to 4 GiB are read in full.
         bool detailed=mode==TestMode.Extended;
         Zones=detailed?(blocks<=4096?1024:(int)Math.Min(1024,blocks/32)):256;
@@ -40,11 +51,20 @@ sealed class Plan {
         Count=Sparse?Zones*Group:blocks;
         Bytes=Limit-Offset-(blocks-Count)*Unit;
     }
-    public long At(long i) {
+    public long BlockIndex(long i) {
         if(i<0||i>=Count)throw new ArgumentOutOfRangeException();
-        return Offset+Unit*(Sparse? (i/Group)*(blocks-Group)/(Zones-1)+i%Group : i);
+        if(ranges!=null){
+            var r=ranges[RangeIndex(i)];
+            return r.Start+(i-r.Index);
+        }
+        return Sparse? (i/Group)*(blocks-Group)/(Zones-1)+i%Group : i;
     }
-    public bool Transition(long i){return Sparse&&i%Group==0;}
+    public long At(long i){return Offset+Unit*BlockIndex(i);}
+    public bool Transition(long i){
+        if(ranges==null)return Sparse&&i%Group==0;
+        int k=RangeIndex(i);
+        return ranges[k].Index==i&&(k==0||ranges[k].Start!=ranges[k-1].End);
+    }
     public int Length(long i){return (int)Math.Min(Unit,Limit-At(i));}
 }
 static class Fmt {
@@ -69,7 +89,7 @@ static class Fmt {
 }
 sealed partial class Run {
     public readonly Disk Disk;
-    public readonly Plan Plan;
+    public volatile Plan Plan;
     public readonly TestMode Kind;
     public readonly DateTime Date=DateTime.Now;
     public readonly Stopwatch Clock=new Stopwatch();
@@ -87,12 +107,14 @@ sealed partial class Run {
     public Run(Disk d,bool quick):this(d,quick?TestMode.Quick:TestMode.Full){}
     public Run(Disk d,TestMode mode,DeepOptions settings=null) {
         Disk=d;Kind=mode;Config=settings??new DeepOptions();
-        Plan=new Plan(d.Size,d.Sector,mode,Config); Health=new Smart();
+        Plan=new Plan(d.Size,d.Sector,mode,Config,SampleSeed); Health=new Smart();
+        if(mode==TestMode.Auto)StartAuto();
     }
     public void Pause(bool pause){Paused=pause;}
     public void Stop(){Cancelled=true;Paused=false;}
 #if TEST
     public double MockSeconds;
+    public Func<long,double> MockReadMs;
 #endif
     public double Seconds{get{
 #if TEST
@@ -100,10 +122,11 @@ sealed partial class Run {
 #endif
         return Clock.Elapsed.TotalSeconds;
     }}
-    public string Remaining{get{return Progress<.002?"—":Fmt.Time(Seconds*(1-Progress)/Progress);}}
+    public string Remaining{get{return Progress<.002?"—":Fmt.Time((Seconds-stageTime)*(1-Progress)/Progress);}}
     public double Rate {get{return Done/1e6/Math.Max(.001,MainSeconds>0?MainSeconds:Seconds);}}
-    public double Progress {get{return (double)Processed/Plan.Count;}}
-    public string Mode {get{return Kind==TestMode.Quick?"Быстрый тест":Kind==TestMode.Extended?"Подробный тест":Deep?"Глубокий тест":"Полный тест";}}
+    public double Progress {get{return (double)(Processed-stageStart)/(Plan.Count-stageStart);}}
+    public string Mode {get{return Kind==TestMode.Quick?"Быстрый тест":Kind==TestMode.Extended?"Подробный тест":Deep?"Глубокий тест":Kind==TestMode.Auto?"Автоматический тест":"Полный тест";}}
+    public string LiveMode {get{return Kind==TestMode.Auto?"Авто · "+AutoStage:Mode;}}
     public string Verdict(){
         if(Errors+RecheckErrors>0)return "Ошибки чтения";
         if(Risk)return "Предупреждение SMART";
@@ -124,24 +147,34 @@ sealed partial class Run {
         if(EvidenceSamples.Any(s=>s.OnlyPastHeat)&&!EvidenceSamples.Any(s=>s.ActiveRisk))return "Ранее сработал температурный порог SMART BE. Проверьте охлаждение и следите за температурой при полном чтении.";
         if(Risk)return "Есть предупреждения SMART. Сверьте их с документацией модели и сравните с предыдущим замером.";
         if(!Complete)return "Проверка неполная. Судить обо всём диске пока нельзя.";
+        if(Latest.SmartDisabled&&Grade!=Grade.Check)return "SMART выключен. Температура и показатели состояния недоступны. Проверьте SMART перед длительным чтением.";
+        if(TrendLinkWarning)return "С прошлого теста увеличился C7. Проверьте соединение и сравните с другим кабелем.";
+        if(TrendWarning)return "С момента предыдущей проверки выросли счётчики ошибок. Сверьте изменения в разделе динамики.";
+        if(ThermalSlowdown)return "Скорость упала при нагреве SSD. Дайте ему остыть и повторите тест при таком же подключении.";
         if(Confirmed>0)return "Повторные задержки на тех же адресах. Сохраните данные, проверьте соединение и сравните с одиночным проходом.";
+        if(LocalConcern)return "Медленные блоки расположены рядом. Проверьте указанные в отчёте участки отдельно без другой нагрузки.";
         if(CounterAlert)return "За время проверки выросли счётчики ошибок. Сверьте изменения SMART в отчёте.";
         if(LinkErrors)return "Увеличился счётчик C7. Проверьте соединение и повторите тест с другим кабелем.";
         if(Grade==Grade.Check)return "Повторите полный тест без другой нагрузки. На задержки влияют порт и кабель.";
         if(Plan.Partial)return "Проверен только выбранный диапазон. Для оценки диска прочитайте весь объём.";
         if(Plan.Sparse)return "Прочитана только выборка. Для отбора диска запустите полный тест.";
         if(Grade==Grade.Limited)return "Всё прочитано. Данных SMART мало. Используйте только для файлов, у которых есть копия.";
+        if(SharedOnlyDelay)return "Задержки наблюдались только при совместном чтении. При необходимости сравните скорость при одиночном подключении.";
         return "Ошибок чтения не выявлено. Для важных файлов храните ещё одну копию. Запись не проверялась.";
     }
     public void Execute(IReader reader){
         int consecutive=0;
         if(ControlReads&&!Observe(Health))return;
+        if(Kind==TestMode.Auto&&!AutoSafe())return;
         if(Dock!=null)Dock.BeginRead(this);
         Clock.Start();
         try{
-            for(long i=0;i<Plan.Count;i++){
+            for(long i=0;;i++){
+                if(i==Plan.Count){
+                    if(Kind!=TestMode.Auto||!Plan.Sparse||Cancelled||!AdvanceAuto(reader))break;
+                }
                 if(!ContinueReading(reader))return;
-                long pos=Plan.At(i);int length=Plan.Length(i);
+                long pos=Plan.At(i);int length=(int)Math.Min(Plan.Unit,Plan.Limit-pos);
                 if(Dock!=null){
                     Dock.Pace(this,length);
                     if(Cancelled)return;
@@ -164,12 +197,17 @@ sealed partial class Run {
                     if(Dock!=null)shared=Dock.Leave(mark);
                 }
                 double sec=Math.Max(0.000001,(endTime-start)/(double)Stopwatch.Frequency);
+#if TEST
+                if(MockReadMs!=null)sec=MockReadMs(pos)/1000.0;
+#endif
                 lock(this){
                     Measure(pos,length,sec,error,i,shared);
-                    int cell=(int)(i*Map.Length/Plan.Count);
-                    int graph=(int)(i*Speed.Length/Plan.Count);
+                    long mapIndex=Plan.AddressMap?pos/Plan.Unit:i;
+                    long mapCount=Plan.AddressMap?Plan.BlockCount:Plan.Count;
+                    int cell=(int)(mapIndex*Map.Length/mapCount);
+                    int graph=(int)(mapIndex*Speed.Length/mapCount);
                     byte level=(byte)(error!=0?4:sec>=.5?3:sec>=.15?2:1);
-                    int end=Math.Max(cell+1,(int)((i+1)*Map.Length/Plan.Count));
+                    int end=mapCount>=Map.Length?cell+1:MapEnd(i,Map.Length);
                     for(int j=cell;j<end;j++){
                         Map[j]=Math.Max(Map[j],level);
                         AddCell(j,length,sec,error!=0);
@@ -185,9 +223,11 @@ sealed partial class Run {
                         Speed[graph]=volume[graph]/1e6/elapsed[graph];
                     }
                     Processed=i+1;
+                    if(error!=0&&Kind==TestMode.Auto){Fatal="Автотест остановлен после первой ошибки чтения.";return;}
                     if(consecutive>=3){Fatal="Три ошибки подряд. Проверка прекращена для защиты носителя.";return;}
                 }
             }
+            if(Cancelled||Fatal!=null)return;
             MainSeconds=Clock.Elapsed.TotalSeconds;
             if(Dock!=null)Dock.EndRead(this);
             if(ControlReads&&!Revisit(reader))return;

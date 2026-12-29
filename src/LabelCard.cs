@@ -16,7 +16,7 @@ public sealed class LabelCard {
         string[] lines=report.Split(new[]{"\r\n","\n"},StringSplitOptions.RemoveEmptyEntries);
         if(lines.Length<5||!lines[2].StartsWith("Серийный номер"))return null;
         var drive=Regex.Match(lines[1],@"^(.*?)\s+·\s+([^·]+?)\s+·\s+(Диск \d+)\s+/\s+USB$");
-        var mode=Regex.Match(report,@"(?m)^(Быстрый|Подробный|Полный|Глубокий) тест +/ +([^/\r\n]+) +/");
+        var mode=Regex.Match(report,@"(?m)^(Быстрый|Подробный|Полный|Глубокий|Автоматический) тест +/ +([^/\r\n]+) +/");
         var stamp=Regex.Match(lines[0],@"(\d\d[./]\d\d[./]\d{4}) +(\d\d:\d\d)");
         var grade=lines.FirstOrDefault(x=>x.StartsWith("ИТОГ"));
         if(!drive.Success||!mode.Success||!stamp.Success||grade==null)return null;
@@ -27,7 +27,7 @@ public sealed class LabelCard {
         c.Date=stamp.Groups[1].Value+"  "+stamp.Groups[2].Value;
         c.Serial=lines[2].Substring("Серийный номер".Length).Trim();
         if(c.Serial.Length==0||c.Serial=="не передан")c.Serial="не указан";
-        c.Test=mode.Groups[1].Value;c.Finish=mode.Groups[2].Value.Trim();
+        c.Test=mode.Groups[1].Value=="Автоматический"?"Авто":mode.Groups[1].Value;c.Finish=mode.Groups[2].Value.Trim();
         string media=Archive.Field(report,"Накопитель");
         if(media.StartsWith("SSD"))c.Model=media+" · "+c.Model;
         c.State=grade.Substring(4).Trim(' ','·').Split('·')[0].Trim();

@@ -17,7 +17,7 @@ static class PairInfo {
         return result;
     }
     public static string Describe(Disk[] disks,Smart[] snapshots){
-        var b=new StringBuilder("DiskCheck 1.9.1   /   SMART двух дисков    "+DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss")+"\r\n");
+        var b=new StringBuilder("DiskCheck "+Package.Current+"   /   SMART двух дисков    "+DateTime.Now.ToString("dd.MM.yyyy HH:mm:ss")+"\r\n");
         string duplicate=Dock.Duplicate(snapshots[0],snapshots[1]);
         bool verified=duplicate==null&&snapshots.All(s=>!String.IsNullOrEmpty(s.ToolSerial)&&!s.Conflict&&s.Available);
         b.AppendLine(duplicate!=null?"Возможен дубль SMART. "+duplicate+".":verified?"Получены два разных серийных номера. Объёмы и идентификаторы сверены.":"Независимость показаний не подтверждена. Проверьте каждый диск отдельно.");

@@ -36,6 +36,7 @@ partial class App {
         Plan p=has?t.Plan:d==null?null:new Plan(d.Size,d.Sector,mode);
         string desc=p==null?"Диск не выбран":p.Sparse?"К чтению "+Fmt.Size(p.Bytes)+" из "+Fmt.Size(d.Size)+"   /   Участков "+p.Zones:"Весь диск   /   "+Fmt.Size(d.Size);
         Theme.Card(g,324,163,728,294);
+        if(mode==TestMode.Auto&&p!=null)desc=has?"Охват диска "+t.Coverage+" %   /   "+t.AutoStage:p.Sparse?"Старт "+Fmt.Size(p.Bytes)+"   /   возможно полное чтение":"Весь диск   /   "+Fmt.Size(d.Size);
         if(mode==TestMode.Deep&&p!=null)desc=has?(t.Plan.Partial?t.RangeLabel:"Весь диск")+"   /   "+p.Unit/1024+" КиБ":"Блок, диапазон LBA и контроль температуры";
         if(has&&statistics)DrawStats(g,t);
         else{
@@ -60,15 +61,16 @@ partial class App {
         string subtitle=notice!=""?notice:d==null?"После подключения нажмите кнопку обновления справа вверху.":"Чтение без изменения данных. Отчёт сохранится в истории.";
         Color accent=notice!=""||changed?Theme.Amber:d==null?Theme.Muted:Theme.Blue;
         if(active){
-            status=t.Cancelled?"Остановка…":t.Paused?"Пауза":t.Processed==0?"Подготовка диска…":t.Mode;
-            subtitle="Прошло   "+Fmt.Time(t.Seconds)+"      /      Осталось   "+t.Remaining+"      /      "+t.Processed.ToString("N0")+" из "+t.Plan.Count.ToString("N0")+" блоков";
+            status=t.Cancelled?"Остановка…":t.Paused?"Пауза":t.Processed==0?"Подготовка диска…":t.LiveMode;
+            if(mode==TestMode.Auto)subtitle="Прошло   "+Fmt.Time(t.Seconds)+"      /      До конца этапа   "+t.Remaining+"      /      Охват диска   "+t.Coverage+" %";
+            else subtitle="Прошло   "+Fmt.Time(t.Seconds)+"      /      Осталось   "+t.Remaining+"      /      "+t.Processed.ToString("N0")+" из "+t.Plan.Count.ToString("N0")+" блоков";
             if(t.Rechecking&&!t.Cancelled){
                 status=(t.Paused?"Пауза   /   ":"")+t.Stage;
                 subtitle="Первый проход завершён. Повторных задержек   "+t.Confirmed+"    /    Ошибок повтора   "+t.RecheckErrors;
             }
             if(t.Finalizing)status="Итоговый запрос SMART…";
             accent=t.Paused?Theme.Amber:Theme.Blue;
-            Theme.Right(g,t.Rechecking?"Контроль":(100*t.Progress).ToString("0.0")+" % теста",17,accent,862,628,190,28);
+            Theme.Right(g,t.Rechecking?"Контроль":(100*t.Progress).ToString("0.0")+(mode==TestMode.Auto?" % этапа":" % теста"),17,accent,862,628,190,28);
         }
         if(done){
             status=t.VerdictTitle;

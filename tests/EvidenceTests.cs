@@ -7,7 +7,7 @@ using System.ComponentModel;
 
 static class EvidenceTests {
     public static Smart SmartOk(){
-        var s=new Smart{Prediction=true,ReadErrors="0",WriteErrors="0"};
+        var s=new Smart{Rotating=true,Prediction=true,ReadErrors="0",WriteErrors="0"};
         foreach(int i in new[]{5,197,198,199})s.Attr[i]=0;return s;
     }
     static void Expect(bool value,string label){if(!value)throw new Exception("Evidence: "+label);}
@@ -31,7 +31,7 @@ static class EvidenceTests {
     }
     static void SmartChecks(){
         var d=new Disk{Model="ST320LT0 20-9YG142",Size=320072933376L,Number=4};
-        string json=@"{""smartctl"":{""exit_status"":0},""model_name"":""ST320LT020-9YG142"",""serial_number"":""DEMO10022"",""user_capacity"":{""bytes"":320072933376},""smart_status"":{""passed"":true},""power_on_time"":{""hours"":3200},""temperature"":{""current"":28},""ata_smart_attributes"":{""table"":[{""id"":5,""value"":100,""worst"":100,""raw"":{""value"":0}},{""id"":197,""raw"":{""value"":0}},{""id"":198,""raw"":{""value"":0}}]}}";
+        string json=@"{""smartctl"":{""exit_status"":0},""rotation_rate"":5400,""model_name"":""ST320LT020-9YG142"",""serial_number"":""DEMO10022"",""user_capacity"":{""bytes"":320072933376},""smart_status"":{""passed"":true},""power_on_time"":{""hours"":3200},""temperature"":{""current"":28},""ata_smart_attributes"":{""table"":[{""id"":5,""value"":100,""worst"":100,""raw"":{""value"":0}},{""id"":197,""raw"":{""value"":0}},{""id"":198,""raw"":{""value"":0}}]}}";
         Smart s=new Smart();
         Expect(SmartTool.Merge(d,s,json,"sat")&&s.FullEvidence&&s.Hours=="3200"&&s.Temp=="28"&&!s.Risk,"ATA parse");
         var bad=new Smart();
@@ -107,7 +107,7 @@ static class EvidenceTests {
         var good=new Run(mini,false);good.Health=SmartOk();good.After=SmartOk();good.Execute(new Check());
         Expect(good.Category=="A"&&LabelCard.Parse(good.Report()).Category=="A","label and grade");
         var modern=good.Report();
-        var legacy=modern.Replace("Категория    A","").Replace("DiskCheck 1.9.1","DiskCheck 1.6.1");
+        var legacy=modern.Replace("Категория    A","").Replace("DiskCheck "+Package.Current,"DiskCheck 1.6.1");
         Expect(Archive.Rank(legacy)==-1&&Archive.Sorted(new[]{legacy,modern},1)[0]==modern,"isolate old ratings");
         good.Linear.Add(1048576,160,false);
         Expect(Archive.Sorted(new[]{good.Report(),modern},1)[0]==modern,"break ties by stability");

@@ -36,7 +36,7 @@ sealed partial class PairForm:Form {
     public PairForm(TestMode chosen,Disk[] devices,Icon icon,float zoom){
         scale=zoom;AutoScaleMode=AutoScaleMode.None;StartPosition=FormStartPosition.CenterParent;
         FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;Icon=icon;
-        Text="DiskCheck 1.9.1   ·   Два USB-диска   ·   Только чтение";BackColor=Theme.Bg;ClientSize=new Size(Px(1060),Px(682));
+        Text="DiskCheck "+Package.Current+"   ·   Два USB-диска   ·   Только чтение";BackColor=Theme.Bg;ClientSize=new Size(Px(1060),Px(682));
         canvas=new SmoothPanel{Dock=DockStyle.Fill,BackColor=Theme.Bg};Controls.Add(canvas);canvas.Paint+=Draw;
         smartPair=ButtonAt("SMART ×2",216,21,116,Inspect,1);smartPair.BackColor=Theme.Panel;
         var updates=Updates.Instance;
@@ -57,7 +57,7 @@ sealed partial class PairForm:Form {
             else station.Automatic=station.Balanced=true;
             UpdateUi();
         },1);balance.BackColor=Theme.Panel;
-        mode=SelectAt(488,20,201);mode.Items.AddRange(new[]{"Быстрый тест","Подробный тест","Полный тест","Глубокий тест"});
+        mode=SelectAt(488,20,201);mode.Items.AddRange(new[]{"Быстрый тест","Подробный тест","Полный тест","Глубокий тест","Авто"});
         mode.SelectedIndex=(int)chosen;
         reload=ButtonAt("Обновить",696,21,140,()=>RefreshList(),4);reload.Glyph="refresh";reload.BackColor=Theme.Panel;
         begin=ButtonAt("Запустить оба",840,19,194,()=>StartBoth(),2);begin.Glyph="play";begin.Height=Px(44);begin.BackColor=Theme.Panel;
@@ -272,10 +272,10 @@ sealed partial class PairForm:Form {
         int l=x+24;
         bool done=t!=null&&t.Finished;
         string title=d==null?"Ожидание диска":"Готов к проверке";
-        if(t!=null)title=done?(t.Grade==Grade.Limited?"B / SMART ограничен":t.VerdictTitle.Replace(" · "," / ")):t.Cancelled?"Остановка…":t.Paused?"Пауза":t.Rechecking?t.Stage:t.Finalizing?"Запрос SMART…":t.Processed==0?"Подготовка…":t.Mode;
+        if(t!=null)title=done?(t.Grade==Grade.Limited?"B / SMART ограничен":t.VerdictTitle.Replace(" · "," / ")):t.Cancelled?"Остановка…":t.Paused?"Пауза":t.Rechecking?t.Stage:t.Finalizing?"Запрос SMART…":t.Processed==0?"Подготовка…":t.LiveMode.Replace(" · "," / ");
         Color accent=done?t.Accent:t==null?Theme.Ink:t.Paused?Theme.Amber:Theme.Blue;
         Theme.T(g,title.Split('·')[0].Trim(),done?15:17,accent,l,214,248,32,true);
-        Theme.Right(g,done?"Охват  "+t.Coverage+" %":t==null?"":"Тест  "+(t.Progress*100).ToString("0.#")+" %",done?15:17,accent,x+275,214,196,32);
+        Theme.Right(g,done?"Охват  "+t.Coverage+" %":t==null?"":(t.Kind==TestMode.Auto?"Этап  ":"Тест  ")+(t.Progress*100).ToString("0.#")+" %",done?15:17,accent,x+275,214,196,32);
         Theme.Map(g,t,l,258,449,124,32);
         string[] labels={"Прочитано","МБ/с","Подряд ≥150","Ошибки"};
         string[] values=t==null?new[]{"—","—","—","—"}:new[]{Fmt.Size(t.Done),t.Done>0?t.Rate.ToString("0.0"):"—",t.Linear.Slow.ToString(),(t.Errors+t.RecheckErrors).ToString()};
@@ -288,10 +288,10 @@ sealed partial class PairForm:Form {
         string desc="Подключите USB-накопитель";
         if(t==null&&d!=null){
             Plan p=new Plan(d.Size,d.Sector,(TestMode)mode.SelectedIndex);
-            desc="К чтению   "+Fmt.Size(p.Bytes)+"    /    "+Fmt.Cover(p.Bytes,d.Size)+" % диска";
+            desc=(p.Sparse&&mode.SelectedIndex==(int)TestMode.Auto?"Старт   ":"К чтению   ")+Fmt.Size(p.Bytes)+"    /    "+Fmt.Cover(p.Bytes,d.Size)+" % диска";
         }
         if(t!=null)desc=done?(t.SaveError!=null?"Отчёт не сохранён. Скопируйте перед заменой.":(t.Grade==Grade.Sample&&t.DuplicateSmart==null&&!t.SourceConflict?t.Scope:t.KeyFinding)+"    /    стабильно "+t.Stability):"Прошло   "+Fmt.Time(t.Seconds)+"    /    Осталось   "+t.Remaining;
-        if(t!=null&&!done&&t.ControlReads)desc="Прошло   "+Fmt.Time(t.Seconds)+"    /    "+(t.Rechecking?"Повторы":("Осталось   "+t.Remaining))+"    /    "+t.Latest.Val(194," °C");
+        if(t!=null&&!done&&t.ControlReads)desc="Прошло   "+Fmt.Time(t.Seconds)+"    /    "+(t.Rechecking?"Повторы":t.Kind==TestMode.Auto?"Охват   "+t.Coverage+" %":"Осталось   "+t.Remaining)+"    /    "+t.Latest.Val(194," °C");
         if(t!=null&&!done&&t.DuplicateSmart!=null)desc="Возможен дубль SMART    /    Прошло   "+Fmt.Time(t.Seconds);
         else if(t!=null&&!done&&t.SourceConflict)desc="SMART требует сверки    /    Прошло   "+Fmt.Time(t.Seconds);
         Theme.T(g,desc,14,Theme.Muted,l,450,448,27);
@@ -299,7 +299,7 @@ sealed partial class PairForm:Form {
 #if TEST
     public void ExerciseSelections(){
         for(int i=0;i<8;i++){
-            mode.Exercise(i%4);
+            mode.Exercise(i%mode.Items.Count);
             drives[0].Exercise(i%2);
             drives[1].Exercise(i%2);
             if(begin.Enabled)throw new Exception("Duplicate selection accepted.");
