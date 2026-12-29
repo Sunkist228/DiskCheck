@@ -107,7 +107,7 @@ static class EvidenceTests {
         var good=new Run(mini,false);good.Health=SmartOk();good.After=SmartOk();good.Execute(new Check());
         Expect(good.Category=="A"&&LabelCard.Parse(good.Report()).Category=="A","label and grade");
         var modern=good.Report();
-        var legacy=modern.Replace("Категория    A","").Replace("DiskCheck 1.9","DiskCheck 1.6.1");
+        var legacy=modern.Replace("Категория    A","").Replace("DiskCheck 1.9.1","DiskCheck 1.6.1");
         Expect(Archive.Rank(legacy)==-1&&Archive.Sorted(new[]{legacy,modern},1)[0]==modern,"isolate old ratings");
         good.Linear.Add(1048576,160,false);
         Expect(Archive.Sorted(new[]{good.Report(),modern},1)[0]==modern,"break ties by stability");

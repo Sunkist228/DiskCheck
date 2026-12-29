@@ -8,8 +8,8 @@ using System.Threading;
 using System.Runtime.InteropServices;
 using Timer=System.Windows.Forms.Timer;
 [assembly:System.Reflection.AssemblyTitle("DiskCheck")]
-[assembly:System.Reflection.AssemblyVersion("1.9.0.0")]
-[assembly:System.Reflection.AssemblyFileVersion("1.9.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.9.1.0")]
+[assembly:System.Reflection.AssemblyFileVersion("1.9.1.0")]
 
 partial class App : Form {
     [STAThread] static int Main(string[] args){
@@ -48,7 +48,7 @@ partial class App : Form {
     public App(bool preview=false){
         AutoScaleMode=AutoScaleMode.None;FormBorderStyle=FormBorderStyle.FixedSingle;
         StartPosition=FormStartPosition.CenterScreen;MaximizeBox=false;
-        Text="DiskCheck 1.9   ·   Диагностика USB-дисков   ·   Только чтение";BackColor=Theme.Bg;
+        Text="DiskCheck 1.9.1   ·   Диагностика USB-дисков   ·   Только чтение";BackColor=Theme.Bg;
         Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         using(Graphics g=CreateGraphics()){
             Rectangle r=Screen.PrimaryScreen.WorkingArea;

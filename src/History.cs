@@ -8,7 +8,7 @@ using System.Collections.Generic;
 
 static class History {
     public static string Compare(Run first,Run second){
-        var b=new StringBuilder("DiskCheck 1.9    /    Сравнение результатов\r\n");
+        var b=new StringBuilder("DiskCheck 1.9.1    /    Сравнение результатов\r\n");
         b.AppendLine("Последняя проверка в каждой колонке");
         Run[] both={first,second};
         for(int i=0;i<2;i++){
@@ -56,7 +56,7 @@ static class History {
     }
     public static string Report(this Run t){
         var b=new StringBuilder();Disk d=t.Disk;
-        b.AppendLine("DiskCheck 1.9   /   "+t.Date.ToString("dd.MM.yyyy   HH:mm:ss"));
+        b.AppendLine("DiskCheck 1.9.1   /   "+t.Date.ToString("dd.MM.yyyy   HH:mm:ss"));
         b.AppendLine(d.ToString()+"   /   USB");
         b.AppendLine("Серийный номер     "+(String.IsNullOrEmpty(t.IdentitySerial)?"не передан":t.IdentitySerial));
         b.AppendLine("Накопитель    "+t.Latest.Kind);

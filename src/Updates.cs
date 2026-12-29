@@ -86,8 +86,8 @@ sealed class Updates {
         var uri=new Uri(url);
         for(int i=0;i<5;i++){
             if(!Allowed(uri))throw new InvalidDataException("Переход вне GitHub заблокирован.");
-            var req=(HttpWebRequest)WebRequest.Create(uri);
             ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+            var req=(HttpWebRequest)WebRequest.Create(uri);
             req.AllowAutoRedirect=false;req.Timeout=req.ReadWriteTimeout=20000;
             req.UserAgent="DiskCheck/"+Package.Current;
             using(var res=(HttpWebResponse)req.GetResponse()){
@@ -147,6 +147,11 @@ sealed class Updates {
         return c;
     }
 #if TEST
+    public static void TestFeed(){
+        // Use the very first HTTP request of a fresh .NET Framework process.
+        FindAbove(false,null,"9999.9999.9999");
+        Console.WriteLine("GitHub release feed reached with the built-in client");
+    }
     public static void TestPublished(){
         var c=FindAbove(Package.Current.Contains("-beta."),null,"0.0.0");
         if(c==null||c.Data.version!=Package.Current)throw new IOException("Current release not found");

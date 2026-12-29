@@ -36,7 +36,7 @@ sealed partial class PairForm:Form {
     public PairForm(TestMode chosen,Disk[] devices,Icon icon,float zoom){
         scale=zoom;AutoScaleMode=AutoScaleMode.None;StartPosition=FormStartPosition.CenterParent;
         FormBorderStyle=FormBorderStyle.FixedSingle;MaximizeBox=false;Icon=icon;
-        Text="DiskCheck 1.9   ·   Два USB-диска   ·   Только чтение";BackColor=Theme.Bg;ClientSize=new Size(Px(1060),Px(682));
+        Text="DiskCheck 1.9.1   ·   Два USB-диска   ·   Только чтение";BackColor=Theme.Bg;ClientSize=new Size(Px(1060),Px(682));
         canvas=new SmoothPanel{Dock=DockStyle.Fill,BackColor=Theme.Bg};Controls.Add(canvas);canvas.Paint+=Draw;
         smartPair=ButtonAt("SMART ×2",216,21,116,Inspect,1);smartPair.BackColor=Theme.Panel;
         var updates=Updates.Instance;

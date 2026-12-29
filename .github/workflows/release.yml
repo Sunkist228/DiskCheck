@@ -14,7 +14,7 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Compile and run regression tests
@@ -23,6 +23,12 @@ jobs:
           ./build.ps1 -Tests
           ./Check.exe menus
           if ($LASTEXITCODE -ne 0) { throw 'Menu tests failed' }
+      - name: Check first connection to GitHub from a new DiskCheck process
+        if: github.repository == 'Sunkist228/DiskCheck' && github.event_name == 'push'
+        shell: pwsh
+        run: |
+          ./Check.exe --verify-github
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub update connection failed' }
       - name: Compile x64 and rehearse packaging with a disposable key
         shell: pwsh
         run: |
@@ -44,7 +50,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Compile release from tag

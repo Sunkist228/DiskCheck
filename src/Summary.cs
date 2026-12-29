@@ -20,7 +20,7 @@ sealed class SummaryForm:Form {
         t=test;
         AutoScaleMode=AutoScaleMode.None;
         StartPosition=FormStartPosition.CenterParent;FormBorderStyle=FormBorderStyle.FixedSingle;
-        Text="Результат   ·   "+t.Disk.Model+"   ·   DiskCheck 1.9";Icon=parent.Icon;MinimizeBox=MaximizeBox=false;
+        Text="Результат   ·   "+t.Disk.Model+"   ·   DiskCheck 1.9.1";Icon=parent.Icon;MinimizeBox=MaximizeBox=false;
         using(Graphics g=CreateGraphics())scale=Math.Min(g.DpiX/96f,Math.Min((Screen.PrimaryScreen.WorkingArea.Height-67)/671f,(Screen.PrimaryScreen.WorkingArea.Width-36)/964f));
         ClientSize=new Size(Px(964),Px(671));BackColor=Theme.Bg;
         canvas=new SmoothPanel{Dock=DockStyle.Fill,BackColor=Theme.Bg};Controls.Add(canvas);canvas.Paint+=Draw;

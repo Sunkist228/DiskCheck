@@ -44,7 +44,7 @@ var
 begin
   Result := '';
   if LoadStringFromFile(ExpandConstant('{app}\current.txt'), Current) then
-    if Trim(String(Current)) <> '{#MyVersion}' then
+    if (Trim(String(Current)) <> '{#MyVersion}') and (Trim(String(Current)) <> '1.9.0') then
       Result := CustomMessage('UseUpdater');
 end;
 
