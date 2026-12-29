@@ -1,0 +1,73 @@
+name: Windows CI and release
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile and run regression tests
+        shell: pwsh
+        run: |
+          ./build.ps1 -Tests
+          ./Check.exe menus
+          if ($LASTEXITCODE -ne 0) { throw 'Menu tests failed' }
+      - name: Compile x64 and rehearse packaging with a disposable key
+        shell: pwsh
+        run: |
+          $rsa=[Security.Cryptography.RSA]::Create(3072)
+          $rsa.ToXmlString($false) | Set-Content release/public.xml -Encoding utf8NoBOM
+          ./build.ps1
+          $env:DISKCHECK_SIGNING_KEY=[Convert]::ToBase64String($rsa.ExportPkcs8PrivateKey())
+          $rsa.Dispose()
+          ./release/pack.ps1
+      - name: Verify portable launch, tampering rejection, setup and uninstall
+        shell: pwsh
+        run: ./release/smoke.ps1
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'Sunkist228/DiskCheck'
+    runs-on: windows-2022
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Compile release from tag
+        shell: pwsh
+        run: ./build.ps1
+      - name: Sign release manifest and build portable and installer
+        shell: pwsh
+        env:
+          DISKCHECK_SIGNING_KEY: ${{ secrets.DISKCHECK_SIGNING_KEY }}
+        run: ./release/pack.ps1
+      - name: Verify final packages
+        shell: pwsh
+        run: ./release/smoke.ps1
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $files=@(Get-ChildItem dist -File | ForEach-Object FullName)
+          if ($files.Count -ne 6) {throw 'Unexpected file count'}
+          $version=(Get-Content release/version.txt -Raw).Trim()
+          $options=@()
+          if ($version -match '-beta\.') {$options+='--prerelease'}
+          gh release create $env:GITHUB_REF_NAME @files --verify-tag --title "DiskCheck $version" --notes-file release/notes.txt @options
+          if ($LASTEXITCODE -ne 0) {throw 'Publishing failed'}
+

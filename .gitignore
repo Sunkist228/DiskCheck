@@ -1,0 +1,15 @@
+/*.exe
+/*.png
+/*.pdf
+/*.bin
+/fixture-*/
+/build/
+/dist/
+*.dpapi
+*.pfx
+*.pem
+*.key
+*.p8
+*.tmp
+.vs/
+
