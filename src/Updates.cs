@@ -44,7 +44,22 @@ sealed class Updates {
         }catch{}
         daily.Tick+=delegate{Automatic();};
     }
-    public void Start(){daily.Start();Automatic();}
+    public void Start(){
+        // A verified download remains usable offline after the application closes.
+        if(Options.Later<=DateTime.UtcNow.Ticks)try{
+            string path=Package.Cache;
+            var c=new Candidate{Manifest=Package.Read(Path.Combine(path,"update.json"),65536),Signature=Package.Read(Path.Combine(path,"update.sig"),1024)};
+            c.Data=Package.Verify(c.Manifest,c.Signature);
+            string v=c.Data.version;
+            if(v!=Options.Skip&&(Options.Beta||!v.Contains("-beta."))&&Package.Order(v)>Package.Order(Floor())){
+                c.Data.CheckArchive(Package.Read(Path.Combine(path,Package.Archive),c.Data.size));
+                candidate=c;Offer=c.Data;Ready=true;Scheduled=Options.OnExit;
+                Status="Пакет проверен и готов к установке";Notify();
+            }
+        }catch(IOException){}catch(UnauthorizedAccessException){}catch(System.Security.Cryptography.CryptographicException){}
+        catch(InvalidDataException){}
+        daily.Start();Automatic();
+    }
     public void End(){daily.Dispose();}
     void Automatic(){
         if(!Options.Check||Busy||Scheduled||Options.Later>DateTime.UtcNow.Ticks)return;
@@ -112,13 +127,17 @@ sealed class Updates {
         public byte[] Manifest,Signature;
     }
     Candidate candidate;
-    Candidate Find(bool beta,string skip){
+    string Floor(){
         string floor=Current;
         string highest=Path.Combine(root,"highest.txt");
         if(File.Exists(highest)){
             string v=File.ReadAllText(highest).Trim();
             if(Package.Order(v)>Package.Order(floor))floor=v;
         }
+        return floor;
+    }
+    Candidate Find(bool beta,string skip){return FindAbove(beta,skip,Floor());}
+    static Candidate FindAbove(bool beta,string skip,string floor){
         string json=Encoding.UTF8.GetString(Get("https://api.github.com/repos/"+Package.Repo+"/releases?per_page=50",2*1024*1024));
         string selected=Pick(new JavaScriptSerializer().Deserialize<Release[]>(json),beta,floor);
         if(selected==null||selected==skip)return null;
@@ -127,6 +146,16 @@ sealed class Updates {
         if(c.Data.version!=selected)throw new InvalidDataException("Версия не соответствует тегу.");
         return c;
     }
+#if TEST
+    public static void TestPublished(){
+        var c=FindAbove(Package.Current.Contains("-beta."),null,"0.0.0");
+        if(c==null||c.Data.version!=Package.Current)throw new IOException("Current release not found");
+        Fetch(c);
+        c.Data.Unpack(Package.Read(Path.Combine(Package.Cache,Package.Archive),c.Data.size),
+            Path.Combine(Package.Cache,Guid.NewGuid().ToString("N")));
+        Console.WriteLine("Public GitHub release v"+c.Data.version+" verified via DiskCheck");
+    }
+#endif
     static void Fetch(Candidate c){
         string dir=Package.Cache;
         string path=Path.Combine(dir,Package.Archive);

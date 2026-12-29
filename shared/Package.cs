@@ -64,7 +64,13 @@ sealed class Package {
         using(var f=new FileStream(part,FileMode.CreateNew,FileAccess.Write,FileShare.None)){f.Write(content,0,content.Length);f.Flush(true);}
         if(File.Exists(target))File.Replace(part,target,null);else File.Move(part,target);
     }
+#if TEST
+    internal static string FixtureKey;
+#endif
     public static Package Verify(byte[] body,byte[] signature){
+#if TEST
+        if(FixtureKey!=null)return VerifyWithKey(body,signature,FixtureKey);
+#endif
         return VerifyWithKey(body,signature,Resource("diskcheck.public"));
     }
     internal static Package VerifyWithKey(byte[] body,byte[] signature,string key){

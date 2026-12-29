@@ -53,6 +53,7 @@ class Check : IReader {
         }
     }
     static void RunChecks(string[] args) {
+        if(args.Contains("--verify-published")){Updates.TestPublished();return;}
         if(args.Contains("--probe-failure")){PairForm.SwapChecks(true);return;}
         if(args.Contains("swap")){PairForm.SwapChecks();return;}
         if(args.Contains("menus")){

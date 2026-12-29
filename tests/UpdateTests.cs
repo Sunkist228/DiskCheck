@@ -39,12 +39,13 @@ static class UpdateTests {
             var sig=rsa.SignData(json,"SHA256");
             var verified=Package.VerifyWithKey(json,sig,rsa.ToXmlString(false));
             Reject(()=>Package.Verify(json,sig));
+            Start.TestUpgrade(rsa,p,zip);
             json[1]^=1;
             Reject(()=>Package.VerifyWithKey(json,sig,rsa.ToXmlString(false)));
             verified.Unpack(zip,Path.Combine(Package.Cache,Guid.NewGuid().ToString("N")));
             zip[0]^=1;Reject(()=>verified.CheckArchive(zip));
         }
-        var u=new Updates{Options=new UpdateOptions(),Offer=p,Ready=true};
+        var u=new Updates{Options=new UpdateOptions(),Offer=p,Ready=true,Status="Пакет проверен и готов к установке"};
         if(render){
             using(var w=new UpdateForm(u,true)){w.ShowInTaskbar=false;w.Opacity=0;w.Show();Application.DoEvents();w.Snapshot();w.Close();}
         }

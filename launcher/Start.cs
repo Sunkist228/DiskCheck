@@ -7,8 +7,12 @@ using System.Windows.Forms;
 using System.Text;
 using System.Security.Cryptography;
 
-static class Start {
+static partial class Start {
+#if TEST
+    static readonly string Root=Path.Combine(Package.Cache,Guid.NewGuid().ToString("N"));
+#else
     static readonly string Root=AppDomain.CurrentDomain.BaseDirectory;
+#endif
     static readonly string Versions=Path.Combine(Root,"versions");
     static readonly string Pointer=Path.Combine(Root,"current.txt");
     static readonly string Previous=Path.Combine(Root,"previous.txt");
@@ -64,6 +68,14 @@ static class Start {
         Verify(old);Set(Pointer,old);
         Notify("Версия "+failed+" не запустилась. Восстановлена версия "+old+".");
     }
+    static string Switch(string current,bool back,Func<string,bool,int> run){
+        string next=Prepare(current,back);
+        if(run(next,true)!=0)throw new IOException("Новая версия не прошла проверку запуска. Текущая версия сохранена.");
+        if(!back)Set(Previous,current);
+        Set(Path.Combine(Root,"highest.txt"),back?current:next);
+        Set(Pointer,next);
+        return next;
+    }
     static int Loop(){
         string current=ReadName(Pointer);
         for(;;){
@@ -82,14 +94,8 @@ static class Start {
                 }
                 return exit;
             }
-            bool back=exit==21;
-            string next=Prepare(current,back);
-            if(Run(next,true)!=0)throw new IOException("Новая версия не прошла проверку запуска. Текущая версия сохранена.");
-            if(!back){Set(Previous,current);Set(Path.Combine(Root,"highest.txt"),next);}
-            else Set(Path.Combine(Root,"highest.txt"),current);
-            Set(Pointer,next);
+            current=Switch(current,exit==21,Run);
             if(exit==20)return 0;
-            current=next;
         }
     }
     [STAThread] static int Main(string[] args){
